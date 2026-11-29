@@ -654,7 +654,7 @@
 <svelte:window onkeydown={windowKeydown} />
 
 <div class="screen">
- <div class="cols">
+ <div class="left">
   <section class="catalog">
     <label class="search">
       <span class="lens"><Icon name="search" size={22} /></span>
@@ -684,6 +684,7 @@
           {/each}
         </div>
       {/if}
+      <button class="ghost link custom" onclick={openCustom}>Item avulso <kbd>F6</kbd></button>
       <div class="view" role="group" aria-label="Exibição dos produtos">
         <button class:on={!listView} title="Ver em cards" aria-label="Ver em cards" onclick={() => setView('cards')}><Icon name="grid" size={16} /></button>
         <button class:on={listView} title="Ver em lista" aria-label="Ver em lista" onclick={() => setView('list')}><Icon name="list" size={16} /></button>
@@ -782,6 +783,19 @@
       {/if}
     </div>
   </section>
+  <!-- O que não é desta venda: ferramentas do balcão e o que ficou guardado. -->
+  <footer class="bar">
+    <button class="ghost" onclick={() => (modal = 'lookup')}><Icon name="search" size={15} /> Consultar preço <kbd>F10</kbd></button>
+    <button class="ghost" onclick={() => (modal = 'exchange')}>Troca <kbd>Ctrl+T</kbd></button>
+    <span class="spacer"></span>
+    <button class="ghost" class:held-on={held.length > 0} disabled={!held.length} onclick={openHeld} title="Vendas em espera da loja: retomar"
+      >Em espera{#if held.length}<b>{held.length}</b>{/if}</button
+    >
+    <button class="ghost" class:held-on={consignmentCount > 0} onclick={() => openConsignment('open')} title="Peças reservadas ou que o cliente levou para provar: acertar"
+      >Reservas e condicionais{#if consignmentCount}<b>{consignmentCount}</b>{/if}</button
+    >
+  </footer>
+ </div>
 
   <aside class="side">
     <div class="customer">
@@ -865,11 +879,11 @@
     </div>
 
     <div class="totals">
-      <div class="row sub"><span>Subtotal · {count} {count === 1 ? 'item' : 'itens'}</span><span class="spacer"></span><span class="num">{fmt(subtotal)}</span></div>
       <div class="row sub">
-        <button class="ghost link" onclick={openDiscount} disabled={!items.length}>Desconto <kbd>F7</kbd></button>
+        <span>{count} {count === 1 ? 'item' : 'itens'}{#if discount > 0}{' · subtotal '}<span class="num">{fmt(subtotal)}</span>{/if}</span>
         <span class="spacer"></span>
-        <span class="num" class:green={discount > 0}>{discount ? `− ${fmt(discount)}` : fmt(0)}</span>
+        <button class="ghost link" onclick={openDiscount} disabled={!items.length}>Desconto <kbd>F7</kbd></button>
+        {#if discount > 0}<span class="num green">− {fmt(discount)}</span>{/if}
       </div>
       <div class="grand">
         <span>Total <button class="ghost link" onclick={openTotal} disabled={!items.length}>Alterar <kbd>Shift+F7</kbd></button></span>
@@ -877,7 +891,7 @@
       </div>
       <button class="primary big" disabled={!items.length} onclick={() => (modal = 'checkout')}>Finalizar venda <kbd>F9</kbd></button>
       <!-- Só o que mexe nesta venda; o resto (consultar, troca, listas) mora na barra de baixo. -->
-      <div class="grid2">
+      <div class="actions">
         <button disabled={!items.length} onclick={holdSale} title="O cliente foi ao provador? Guarde a venda e atenda o próximo. (Ctrl+E)">Pôr em espera <kbd>Ctrl+E</kbd></button>
         <button
           disabled={!items.length || !!charging}
@@ -885,27 +899,10 @@
           title="Reservar a peça na loja ou deixar o cliente levar para provar em casa: sai do estoque até ele voltar (Ctrl+D)"
           >Reserva / Condicional</button
         >
-      </div>
-      <div class="minor">
-        <button class="ghost link lookup" onclick={openCustom}>Item avulso <kbd>F6</kbd></button>
-        <span class="spacer"></span>
-        <button class="ghost link lookup danger" disabled={!items.length} onclick={() => (modal = 'clear')} title="Cancelar a venda (Ctrl+Del)">Cancelar venda <kbd>Ctrl+Del</kbd></button>
+        <button class="ghost danger" disabled={!items.length} onclick={() => (modal = 'clear')} title="Cancelar a venda (Ctrl+Del)">Cancelar</button>
       </div>
     </div>
   </aside>
- </div>
-  <!-- O que não é desta venda: ferramentas do balcão e o que ficou guardado. -->
-  <footer class="bar">
-    <button class="ghost" onclick={() => (modal = 'lookup')}><Icon name="search" size={15} /> Consultar preço <kbd>F10</kbd></button>
-    <button class="ghost" onclick={() => (modal = 'exchange')}>Troca <kbd>Ctrl+T</kbd></button>
-    <span class="spacer"></span>
-    <button class="ghost" class:held-on={held.length > 0} disabled={!held.length} onclick={openHeld} title="Vendas em espera da loja: retomar"
-      >Em espera{#if held.length}<b>{held.length}</b>{/if}</button
-    >
-    <button class="ghost" class:held-on={consignmentCount > 0} onclick={() => openConsignment('open')} title="Peças reservadas ou que o cliente levou para provar: acertar"
-      >Reservas e condicionais{#if consignmentCount}<b>{consignmentCount}</b>{/if}</button
-    >
-  </footer>
 </div>
 
 {#if modal === 'customer'}
@@ -1190,26 +1187,28 @@
   .screen {
     height: 100%;
     display: flex;
-    flex-direction: column;
     min-height: 0;
   }
-  .cols {
+  .left {
     flex: 1;
+    min-width: 0;
     display: flex;
+    flex-direction: column;
     min-height: 0;
   }
   .bar {
     flex: none;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
-    padding: 6px 16px;
+    gap: 4px;
+    padding: 6px 12px;
     background: #fff;
     border-top: 1px solid var(--line);
   }
   .bar button {
     height: 34px;
-    padding: 0 12px;
+    padding: 0 8px;
     font-size: 13px;
     white-space: nowrap;
   }
@@ -1224,22 +1223,22 @@
   }
   .catalog {
     flex: 1;
-    min-width: 0;
+    min-height: 0;
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 20px 24px;
+    gap: 12px;
+    padding: 16px 20px;
   }
   .search {
     position: relative;
     display: block;
   }
   .search input {
-    height: 60px;
-    border-radius: 16px;
+    height: 52px;
+    border-radius: 14px;
     border: 2px solid var(--line);
     padding: 0 120px 0 52px;
-    font-size: 17px;
+    font-size: 16px;
     font-weight: 600;
     color: var(--ink);
   }
@@ -1286,6 +1285,12 @@
     align-items: flex-start;
     gap: 12px;
   }
+  .toolbar .custom {
+    margin: 0 0 0 auto;
+    height: 36px;
+    flex: none;
+    white-space: nowrap;
+  }
   .chips {
     flex: 1;
     min-width: 0;
@@ -1294,7 +1299,6 @@
     flex-wrap: wrap;
   }
   .view {
-    margin-left: auto;
     flex: none;
     display: flex;
     gap: 4px;
@@ -1336,8 +1340,8 @@
   }
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: 10px;
   }
   .list {
     display: flex;
@@ -1419,8 +1423,8 @@
     align-items: stretch;
     justify-content: flex-start;
     gap: 0;
-    padding: 14px;
-    border-radius: 18px;
+    padding: 12px;
+    border-radius: 14px;
     text-align: left;
     box-shadow: 0 1px 2px rgb(15 23 42 / 5%);
   }
@@ -1563,8 +1567,9 @@
     border: 2px solid #fff;
     background: #8b5cf6;
   }
+  /* O carrinho é o centro da venda: cresce com a janela em vez de ficar numa faixa fixa. */
   .side {
-    width: 420px;
+    width: clamp(420px, 40%, 560px);
     flex: none;
     display: flex;
     flex-direction: column;
@@ -1584,7 +1589,7 @@
     flex: none;
   }
   .customer {
-    padding: 16px;
+    padding: 10px 16px;
     border-bottom: 1px solid var(--line-soft);
     display: grid;
     gap: 10px;
@@ -1609,7 +1614,7 @@
   }
   .pick {
     justify-content: flex-start;
-    height: 48px;
+    height: 40px;
     border-style: dashed;
     color: var(--ink-2);
   }
@@ -1626,10 +1631,11 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 12px 16px;
+    padding: 8px 16px;
     border-bottom: 1px solid var(--line-soft);
   }
   .del {
+    height: 32px;
     margin: 0 -8px 0 -6px;
     padding: 6px;
     color: var(--muted);
@@ -1641,6 +1647,7 @@
     flex: 1;
     min-width: 0;
     display: grid;
+    line-height: 1.3;
   }
   .info strong {
     font-size: 14px;
@@ -1668,23 +1675,30 @@
     color: var(--warn);
     background: var(--warn-bg);
   }
-  /* A margem negativa compensa o respiro: o texto segue alinhado com os botões de cima. */
-  .minor {
+  .actions {
     display: flex;
-    align-items: center;
-    gap: 2px;
-    min-width: 0;
-    margin: 0 -10px;
+    gap: 8px;
   }
-  .minor button {
-    margin: 0;
+  .actions button {
+    flex: 1 1 auto;
+    height: 38px;
     padding: 0 10px;
+    font-size: 13px;
     white-space: nowrap;
   }
-  .lookup {
-    height: 32px;
-    justify-content: center;
-    font-size: 13px;
+  .actions .ghost {
+    flex: none;
+  }
+  /* Janela estreita (Windows com escala): o atalho segue na dica do botão. */
+  @media (max-width: 1200px) {
+    .actions kbd {
+      display: none;
+    }
+  }
+  @media (max-width: 1060px) {
+    .bar kbd {
+      display: none;
+    }
   }
   .held {
     display: grid;
@@ -1807,9 +1821,10 @@
     font-size: 16px;
   }
   .totals {
-    padding: 16px;
+    padding: 12px 16px;
     border-top: 1px solid var(--line);
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 8px;
   }
   .sub {
@@ -1836,7 +1851,7 @@
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    padding: 4px 0 6px;
+    padding: 2px 0 4px;
   }
   .grand span {
     font-size: 14px;
@@ -1846,14 +1861,15 @@
   .grand .link {
     margin-left: 0;
   }
+  .sub .link:last-child {
+    margin-right: 0;
+    padding-right: 0;
+  }
   .grand strong {
-    font-size: 40px;
+    font-size: 36px;
     font-weight: 800;
     letter-spacing: -0.02em;
     line-height: 1;
-  }
-  .grid2 button {
-    font-size: 13px;
   }
   .form,
   .done {
