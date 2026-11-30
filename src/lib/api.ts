@@ -17,6 +17,8 @@ export interface Company {
   low_stock_threshold?: number
   /** Comprovante: cupom da térmica ou meia folha A4 na impressora comum. */
   receipt_format?: 'termica' | 'meia_a4'
+  /** Modelo do carnê A4 da loja: padrão (4 por folha) ou para capa (5 por folha). */
+  carne_a4_format?: 'padrao' | 'capa'
   /** Horário de funcionamento (HH:MM); null sem horário configurado. */
   opening_time?: string | null
   closing_time?: string | null

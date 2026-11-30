@@ -5,6 +5,18 @@ export type PrinterMode = 'none' | 'network' | 'system'
 export type ReceiptFormat = 'loja' | 'termica' | 'meia_a4'
 /** Carnê: folha A4 pelo navegador ou matricial LX-300 (formulário pré-impresso). */
 export type CarneFormat = 'none' | 'a4' | 'lx300'
+/** Modelo da folha A4 do carnê: o que a loja escolheu no web, ou um fixo neste computador. */
+export type CarneA4Model = 'loja' | 'padrao' | 'capa'
+
+export const CARNE_A4_MODELS: Record<'padrao' | 'capa', string> = {
+  padrao: 'padrão, 4 por folha',
+  capa: 'para capa, 5 por folha',
+}
+
+/** Link do carnê A4 com o modelo deste caixa; em "loja" o servidor usa o da loja. */
+export function carneA4Link(url: string, model: CarneA4Model): string {
+  return model === 'loja' ? url : url + (url.includes('?') ? '&' : '?') + 'formato=' + model
+}
 
 export interface Settings {
   serverUrl: string
@@ -22,6 +34,7 @@ export interface Settings {
   openDrawer: boolean
   receiptFormat: ReceiptFormat
   carneFormat: CarneFormat
+  carneA4Model: CarneA4Model
   /** Matricial do carnê (LX-300), instalada no computador. */
   carnePrinter: string
   /** Ajuste fino do carnê no formulário, em mm (+ direita / + desce). */
@@ -47,6 +60,7 @@ export const defaults: Settings = {
   autoPrint: false,
   receiptFormat: 'loja',
   carneFormat: 'a4',
+  carneA4Model: 'loja',
   openDrawer: true,
   carnePrinter: '',
   carneDx: 0,
