@@ -60,13 +60,18 @@ export async function printSale(sale: Sale, opts: { cashTendered?: number; drawe
   }
 }
 
-export async function printReceipt(r: Receipt, customer: string, drawer = false): Promise<PrintResult> {
+/** secondCopy: reimpressão pela consulta de vendas; sai marcada como 2ª via e não abre a gaveta. */
+export async function printReceipt(r: Receipt, customer: string, drawer = false, secondCopy = false): Promise<PrintResult> {
   const s = session.settings
-  if (halfSheet()) return openHalfSheet(r.half_sheet_url)
+  if (halfSheet()) {
+    const url = secondCopy && r.half_sheet_url ? r.half_sheet_url + (r.half_sheet_url.includes('?') ? '&' : '?') + 'via=2' : r.half_sheet_url
+    return openHalfSheet(url, secondCopy ? 'A 2ª via do recibo' : undefined)
+  }
   if (!printerReady(s)) return { ok: false, message: 'Nenhuma impressora configurada.' }
   try {
-    await sendToPrinter(s, receiptTicket(s, r, { ...base(), customer }, drawer && s.openDrawer))
-    return { ok: true }
+    const extra = { ...base(), customer, secondCopy: secondCopy ? new Date() : undefined }
+    await sendToPrinter(s, receiptTicket(s, r, extra, !secondCopy && drawer && s.openDrawer))
+    return { ok: true, message: secondCopy ? `2ª via do recibo #${r.code} impressa.` : undefined }
   } catch (e) {
     return { ok: false, message: String((e as Error)?.message ?? e) }
   }

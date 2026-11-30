@@ -56,6 +56,7 @@
       title: 'Vendas (consulta)',
       keys: [
         ['F3', 'Buscar'],
+        ['F4', 'Ver todas as vendas de um cliente'],
         ['↑ ↓', 'Andar pela lista'],
         ['P', 'Imprimir o comprovante da venda aberta'],
       ],
