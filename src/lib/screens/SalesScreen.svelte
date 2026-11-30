@@ -1,8 +1,7 @@
 <script lang="ts">
   import { onMount, tick, untrack } from 'svelte'
-  import type { Customer, Receivable, Sale, SaleDetail, SaleFilters } from '../api'
+  import type { Customer, Sale, SaleDetail, SaleFilters } from '../api'
   import { Attempt } from '../attempt'
-  import CustomerPicker from '../components/CustomerPicker.svelte'
   import Modal from '../components/Modal.svelte'
   import { modalStack } from '../components/modalStack'
   import { fmt, fmtDate, PAYMENT_LABELS, todayIso } from '../money'
@@ -13,17 +12,17 @@
   let {
     active,
     onreceive,
-    pick = null,
-    onpicked,
-    onreceivecustomer,
+    find = null,
+    onfound,
+    oncustomer,
   }: {
     active: boolean
     onreceive?: (s: Sale) => void
-    /** Veio de "Ver vendas" no Receber: abre já filtrado nesse cliente. */
-    pick?: Customer | null
-    onpicked?: () => void
-    /** "Receber" na faixa do cliente: abre o Receber nele. */
-    onreceivecustomer?: (c: Customer) => void
+    /** Veio de "Abrir em Vendas" na ficha do cliente: busca essa venda pelo número. */
+    find?: string | null
+    onfound?: () => void
+    /** "Ver ficha": abre o cliente da venda na tela Clientes. */
+    oncustomer?: (c: Customer) => void
   } = $props()
 
   const STATUS: Record<string, { label: string; cls: string }> = {
@@ -40,13 +39,6 @@
   let status = $state('')
   let thisTerminal = $state(false)
   let page = $state(1)
-
-  // Histórico de um cliente: todas as vendas dele, de qualquer data. Fica até
-  // tirar no "x" ou trocar de vendedor (a tela é recriada no bloqueio).
-  let customer = $state<Customer | null>(null)
-  let debt = $state<Receivable | null>(null)
-  let picking = $state(false)
-  let cseq = 0
 
   let list = $state<Sale[]>([])
   let summary = $state({ count: 0, total: 0 })
@@ -86,16 +78,6 @@
   })
 
   function filters(): SaleFilters {
-    if (customer) {
-      // A data e o "só deste caixa" não entram; a busca vale para o número da venda.
-      return {
-        customer_id: customer.id,
-        search: search.trim() || undefined,
-        payment_type: paymentType || undefined,
-        status: status || undefined,
-        page,
-      }
-    }
     return {
       date,
       search: search.trim() || undefined,
@@ -130,47 +112,26 @@
     load()
   }
 
-  function setCustomer(c: Customer) {
-    picking = false
-    customer = c
-    debt = null
-    search = ''
-    thisTerminal = false
-    refilter()
-    // Saldo do cliente na faixa; se falhar, a lista continua valendo.
-    const mine = ++cseq
-    session.api
-      .receivable(c.id)
-      .then((r) => mine === cseq && (debt = r))
-      .catch(() => {})
-    tick().then(() => searchEl?.focus())
-  }
-
-  function clearCustomer() {
-    cseq++
-    customer = null
-    debt = null
-    search = ''
-    refilter()
-    tick().then(() => searchEl?.focus())
-  }
-
-  /** "Ver todas as vendas deste cliente", no detalhe da venda. */
-  function filterByDetail() {
+  /** "Ver ficha", no detalhe da venda. */
+  function openCustomer() {
     const c = detail?.customer
-    if (c) setCustomer({ id: c.id, name: c.name, code: c.code ?? null, cpf_formatted: c.cpf_formatted ?? null, phone_formatted: c.phone_formatted ?? null })
+    if (c) oncustomer?.({ id: c.id, name: c.name, code: c.code ?? null, cpf_formatted: c.cpf_formatted ?? null, phone_formatted: c.phone_formatted ?? null })
   }
 
   $effect(() => {
-    const c = pick
-    if (!c) return
+    const code = find
+    if (!code) return
     untrack(() => {
-      onpicked?.()
-      setCustomer(c)
+      onfound?.()
+      // Pelo número a busca vale para qualquer data, e os filtros poderiam esconder a venda.
+      search = `#${code}`
+      paymentType = ''
+      status = ''
+      thisTerminal = false
+      detail = null
+      refilter()
     })
   })
-
-  const overdue = $derived(debt?.installments.filter((i) => i.days_late > 0).length ?? 0)
 
   function onSearch() {
     clearTimeout(timer)
@@ -303,9 +264,6 @@
     } else if (e.key === 'F3') {
       e.preventDefault()
       searchEl?.focus()
-    } else if (e.key === 'F4') {
-      e.preventDefault()
-      picking = true
     } else if (e.key.toLowerCase() === 'p' && detail && target?.tagName !== 'INPUT') {
       e.preventDefault()
       reprint()
@@ -369,7 +327,6 @@
   })
 
   const time = (s: Sale) => s.created_at_formatted.split(' ')[1] ?? s.created_at_formatted
-  const day = (s: Sale) => s.created_at_formatted.split(' ')[0]
   const isToday = $derived(date === todayIso())
 </script>
 
@@ -384,31 +341,12 @@
           bind:this={searchEl}
           bind:value={search}
           oninput={onSearch}
-          placeholder={customer ? 'Número da venda deste cliente' : 'Número da venda ou nome do cliente'}
+          placeholder="Número da venda ou nome do cliente"
           aria-label="Buscar venda"
         />
         <kbd>F3</kbd>
       </label>
-      {#if customer}
-        <div class="cust">
-          <div class="who">
-            <strong>{customer.name}</strong>
-            <span class="small">{[customer.cpf_formatted, customer.phone_formatted].filter(Boolean).join(' · ') || 'Sem CPF nem telefone'}</span>
-          </div>
-          {#if debt}
-            <div class="owes">
-              <span class="small">Em aberto{#if overdue > 0}{' · '}<b class="red">{overdue} {overdue === 1 ? 'parcela atrasada' : 'parcelas atrasadas'}</b>{/if}</span>
-              <strong class:red={overdue > 0}>{fmt(debt.total_due)}</strong>
-            </div>
-            {#if debt.total_due > 0 && onreceivecustomer}
-              <button onclick={() => customer && onreceivecustomer?.(customer)}><Icon name="cash" size={16} /> Receber</button>
-            {/if}
-          {/if}
-          <button class="icon" onclick={clearCustomer} aria-label="Tirar o filtro de cliente" title="Tirar o filtro de cliente"><Icon name="x" size={16} /></button>
-        </div>
-      {/if}
       <div class="row wrap">
-        {#if !customer}
         <div class="day">
           <button class="nav" onclick={() => shiftDay(-1)} aria-label="Dia anterior">‹</button>
           <button class="label" onclick={pickDate} title="Escolher a data">
@@ -420,8 +358,6 @@
             <input bind:this={dateEl} class="native" type="date" bind:value={date} max={todayIso()} onchange={onDateChange} tabindex="-1" aria-hidden="true" />
           {/key}
         </div>
-        {/if}
-        <button class="pickc" onclick={() => (picking = true)}><Icon name="user" size={16} /> {customer ? 'Trocar cliente' : 'Cliente'} <kbd>F4</kbd></button>
         <select bind:value={paymentType} onchange={refilter} aria-label="Forma de pagamento">
           <option value="">Todas as formas</option>
           {#each Object.entries(PAYMENT_LABELS).filter(([k]) => !['ajuste', 'desconto'].includes(k)) as [k, v] (k)}
@@ -434,14 +370,12 @@
           <option value="pending">Em aberto</option>
           <option value="cancelled">Canceladas</option>
         </select>
-        {#if !customer}
-          <label class="check"><input type="checkbox" bind:checked={thisTerminal} onchange={refilter} /> Só deste caixa</label>
-        {/if}
+        <label class="check"><input type="checkbox" bind:checked={thisTerminal} onchange={refilter} /> Só deste caixa</label>
       </div>
     </div>
 
     <div class="sum">
-      <span>{customer ? 'Todas as datas' : isToday ? 'Hoje' : fmtDate(date)} · {summary.count} {summary.count === 1 ? 'venda' : 'vendas'}</span>
+      <span>{isToday ? 'Hoje' : fmtDate(date)} · {summary.count} {summary.count === 1 ? 'venda' : 'vendas'}</span>
       <strong>{fmt(summary.total)}</strong>
     </div>
 
@@ -453,7 +387,7 @@
         <button class="item" class:on={detail?.id === s.id} class:cancel={s.status === 'cancelled'} onclick={() => ((hl = i), open(s))}>
           <span class="code">#{s.code}</span>
           <span class="mid">
-            <strong>{customer ? day(s) : (s.customer?.name ?? 'Consumidor')}</strong>
+            <strong>{s.customer?.name ?? 'Consumidor'}</strong>
             <span>{time(s)} · {PAYMENT_LABELS[s.payment_type] ?? s.payment_type}{#if s.seller} · {s.seller.first_name}{/if}</span>
           </span>
           <span class="right">
@@ -517,7 +451,7 @@
         <div class="block grid2">
           <div><span class="lbl">Cliente</span><strong>{d.customer?.name ?? 'Consumidor'}</strong>
             {#if d.customer?.cpf_formatted || d.customer?.phone_formatted}<span class="muted small">{[d.customer?.cpf_formatted, d.customer?.phone_formatted].filter(Boolean).join(' · ')}</span>{/if}
-            {#if d.customer && d.customer.id !== customer?.id}<button class="ghost link" onclick={filterByDetail} title="Ver todas as vendas deste cliente, de qualquer data">Ver todas as vendas</button>{/if}
+            {#if d.customer && oncustomer}<button class="ghost link" onclick={openCustomer} title="Cadastro, parcelas e todas as vendas deste cliente">Ver ficha</button>{/if}
           </div>
           <div><span class="lbl">Vendedor</span><strong>{d.seller?.name ?? d.user?.name ?? '—'}</strong></div>
           <div><span class="lbl">Pagamento</span><strong>{d.payment_label ?? PAYMENT_LABELS[d.payment_type] ?? d.payment_type}{#if d.credit_used} · vale-troca {fmt(d.credit_used)}{/if}</strong></div>
@@ -635,10 +569,6 @@
   </Modal>
 {/if}
 
-{#if picking}
-  <CustomerPicker onpick={setCustomer} onclose={() => (picking = false)} />
-{/if}
-
 <style>
   .cform {
     display: grid;
@@ -708,49 +638,10 @@
   .wrap {
     flex-wrap: wrap;
   }
-  .cust {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 10px 12px 10px 14px;
-    border: 2px solid var(--brand);
-    border-radius: 14px;
-    background: var(--brand-50);
-  }
-  .cust .who {
-    flex: 1;
-    min-width: 0;
-    display: grid;
-  }
-  .cust .who strong {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  .cust .owes {
-    display: grid;
-    justify-items: end;
-    white-space: nowrap;
-  }
-  .cust .owes strong {
-    font-size: 17px;
-  }
-  .cust button {
-    height: 36px;
-    flex: none;
-  }
-  .cust button.icon,
-  .copy {
-    width: 36px;
-    padding: 0;
-  }
   .copy {
     height: 30px;
     width: 30px;
-  }
-  .pickc {
-    gap: 8px;
-    white-space: nowrap;
+    padding: 0;
   }
   .link {
     height: auto;
