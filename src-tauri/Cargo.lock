@@ -417,7 +417,7 @@ dependencies = [
 
 [[package]]
 name = "credix-desktop"
-version = "0.2.46"
+version = "0.2.47"
 dependencies = [
  "serde",
  "serde_json",
