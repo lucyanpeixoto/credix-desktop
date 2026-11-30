@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import type { Customer, Sale } from './lib/api'
+  import CustomersScreen from './lib/screens/CustomersScreen.svelte'
   import AfterHoursModal from './lib/components/AfterHoursModal.svelte'
   import CashModal from './lib/components/CashModal.svelte'
   import ConnectionBadge from './lib/components/ConnectionBadge.svelte'
@@ -23,7 +24,7 @@
   import Icon from './lib/ui/Icon.svelte'
   import Logo from './lib/ui/Logo.svelte'
 
-  let tab = $state<'sale' | 'receive' | 'sales'>('sale')
+  let tab = $state<'sale' | 'receive' | 'sales' | 'customers'>('sale')
   let settingsOpen = $state(false)
   let cashOpen = $state(false)
   let helpOpen = $state(false)
@@ -42,10 +43,16 @@
     receiveCustomer = c
     tab = 'receive'
   }
-  /** "Ver vendas" no Receber: abre a consulta filtrada no cliente. */
-  let salesCustomer = $state<Customer | null>(null)
-  function salesFor(c: Customer) {
-    salesCustomer = c
+  /** "Ver ficha" no Receber e na consulta de vendas: abre a tela Clientes nele. */
+  let fileCustomer = $state<Customer | null>(null)
+  function fileFor(c: Customer) {
+    fileCustomer = c
+    tab = 'customers'
+  }
+  /** "Abrir em Vendas" na ficha do cliente: a consulta abre nessa venda. */
+  let findSale = $state<string | null>(null)
+  function openSale(code: string) {
+    findSale = code
     tab = 'sales'
   }
   onMount(() => {
@@ -100,6 +107,9 @@
     } else if (e.key === 'F5') {
       e.preventDefault()
       tab = 'sales'
+    } else if (e.altKey && e.key.toLowerCase() === 'c') {
+      e.preventDefault()
+      tab = 'customers'
     } else if (e.key === 'F8' && session.cash?.session) {
       e.preventDefault()
       if (!modalStack.open && session.seller) cashOpen = true
@@ -135,9 +145,10 @@
         </div>
       </div>
       <nav>
-        <button class:on={tab === 'sale'} onclick={() => (tab = 'sale')}>Venda <kbd>F1</kbd></button>
-        <button class:on={tab === 'receive'} onclick={() => (tab = 'receive')}>Receber <kbd>F2</kbd></button>
-        <button class:on={tab === 'sales'} onclick={() => (tab = 'sales')}>Vendas <kbd>F5</kbd></button>
+        <button class:on={tab === 'sale'} onclick={() => (tab = 'sale')} title="Venda (F1)">Venda <kbd>F1</kbd></button>
+        <button class:on={tab === 'receive'} onclick={() => (tab = 'receive')} title="Receber (F2)">Receber <kbd>F2</kbd></button>
+        <button class:on={tab === 'sales'} onclick={() => (tab = 'sales')} title="Consulta de vendas (F5)">Vendas <kbd>F5</kbd></button>
+        <button class:on={tab === 'customers'} onclick={() => (tab = 'customers')} title="Clientes: cadastro e ficha (Alt+C)">Clientes <kbd>Alt+C</kbd></button>
       </nav>
       <span class="spacer"></span>
       <UpdateButton />
@@ -166,10 +177,10 @@
       <button class="icon" onclick={() => (settingsOpen = true)} aria-label="Configurações (F12)"><Icon name="gear" /></button>
     </header>
     <main>
-      <!-- Abrir (ou fechar o de outro dia) só para vender e receber; a consulta de vendas não precisa. -->
-      {#if session.needsCashClose && tab !== 'sales'}
+      <!-- Abrir (ou fechar o de outro dia) só para vender e receber; as consultas (vendas e clientes) não precisam. -->
+      {#if session.needsCashClose && tab !== 'sales' && tab !== 'customers'}
         <div class="tab"><StaleCash /></div>
-      {:else if session.needsCashOpen && tab !== 'sales'}
+      {:else if session.needsCashOpen && tab !== 'sales' && tab !== 'customers'}
         <div class="tab"><OpenCash /></div>
       {/if}
       {#key session.seller.id}
@@ -183,16 +194,25 @@
             onsaleloaded={() => (receiveSale = null)}
             pick={receiveCustomer}
             onpicked={() => (receiveCustomer = null)}
-            onsales={salesFor}
+            onfile={fileFor}
           />
         </div>
         <div class="tab" class:hidden={tab !== 'sales'}>
           <SalesScreen
             active={tab === 'sales' && !settingsOpen && !cashOpen}
             onreceive={receiveFrom}
-            pick={salesCustomer}
-            onpicked={() => (salesCustomer = null)}
-            onreceivecustomer={receiveFor}
+            find={findSale}
+            onfound={() => (findSale = null)}
+            oncustomer={fileFor}
+          />
+        </div>
+        <div class="tab" class:hidden={tab !== 'customers'}>
+          <CustomersScreen
+            active={tab === 'customers' && !settingsOpen && !cashOpen}
+            pick={fileCustomer}
+            onpicked={() => (fileCustomer = null)}
+            onreceive={receiveFor}
+            onopensale={openSale}
           />
         </div>
       {/key}
@@ -305,8 +325,11 @@
     background: #d1fae5;
     color: var(--ok);
   }
+  /* Com quatro abas, na janela estreita as teclas saem da barra (ficam na dica
+     e na lista do "?") para o nome da loja continuar aparecendo. */
   @media (max-width: 1180px) {
-    .drawer .sep {
+    .drawer .sep,
+    nav kbd {
       display: none;
     }
   }

@@ -154,6 +154,37 @@ export interface Customer {
   overdue_count?: number
   /** Saldo do vale-troca (troca feita antes, ainda não usada). */
   credit_balance?: number
+  // Cadastro completo (lista paginada e ficha da tela Clientes).
+  cpf?: string | null
+  phone?: string | null
+  email?: string | null
+  information?: string | null
+  primary_address?: {
+    street: string | null
+    number: string | null
+    complement: string | null
+    neighborhood: string | null
+    city: string | null
+    state: string | null
+    zip_code: string | null
+  } | null
+  created_at?: string
+}
+
+/** Ficha do cliente na tela Clientes. */
+export interface CustomerFile {
+  customer: Customer
+  stats: { sales_count: number; total_purchases: number; last_purchase: string | null }
+  receipts: {
+    id: string
+    code: string | number
+    status: string
+    total: number
+    methods: string[]
+    received_by: string | null
+    created_at: string
+    print: Receipt
+  }[]
 }
 
 export interface CustomerAddress {
@@ -550,6 +581,18 @@ export class Api {
   }
   createCustomer(body: NewCustomer, key?: string) {
     return this.request<Customer>('POST', 'customers', { body, key })
+  }
+  /** Tela Clientes: a lista inteira, por página. */
+  customerList(search: string, page: number) {
+    return this.request<{ data: Customer[]; meta?: { last_page: number; total: number } }>('GET', 'customers', {
+      query: { search: search || undefined, page },
+    })
+  }
+  customer(id: string) {
+    return this.request<CustomerFile>('GET', `customers/${id}`)
+  }
+  updateCustomer(id: string, body: NewCustomer) {
+    return this.request<Customer>('PATCH', `customers/${id}`, { body })
   }
 
   // Condicional: as peças saem do estoque até o cliente voltar.

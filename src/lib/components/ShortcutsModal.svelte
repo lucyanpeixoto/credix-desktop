@@ -11,6 +11,7 @@
         ['F1', 'Venda'],
         ['F2', 'Receber'],
         ['F5', 'Vendas (consulta)'],
+        ['Alt+C', 'Clientes (cadastro e ficha)'],
         ['F8', 'Caixa: sangria, suprimento e fechamento'],
         ['F11', 'Trocar vendedor (ou Ctrl+L)'],
         ['F12', 'Configurações e impressoras'],
@@ -56,9 +57,18 @@
       title: 'Vendas (consulta)',
       keys: [
         ['F3', 'Buscar'],
-        ['F4', 'Ver todas as vendas de um cliente'],
         ['↑ ↓', 'Andar pela lista'],
         ['P', 'Imprimir o comprovante da venda aberta'],
+      ],
+    },
+    {
+      title: 'Clientes',
+      keys: [
+        ['F3', 'Buscar'],
+        ['↑ ↓', 'Andar pela lista'],
+        ['F6', 'Novo cliente'],
+        ['F7', 'Editar o cadastro'],
+        ['Shift+F2', 'Receber do cliente aberto'],
       ],
     },
   ]

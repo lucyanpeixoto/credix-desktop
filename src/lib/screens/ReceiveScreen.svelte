@@ -17,15 +17,15 @@
     onsaleloaded,
     pick = null,
     onpicked,
-    onsales,
+    onfile,
   }: {
     active: boolean
     sale?: Sale | null
     onsaleloaded?: () => void
     pick?: Customer | null
     onpicked?: () => void
-    /** "Ver vendas": abre a consulta de vendas filtrada no cliente. */
-    onsales?: (c: Customer) => void
+    /** "Ver ficha": abre o cliente na tela Clientes. */
+    onfile?: (c: Customer) => void
   } = $props()
 
   // Veio de "Receber agora" na venda: abre direto no cliente.
@@ -366,7 +366,7 @@
           <span class="muted small">
             {[customer.cpf_formatted, customer.phone_formatted, customer.code ? `#${customer.code}` : null].filter(Boolean).join(' · ')}
           </span>
-          {#if onsales}<button class="ghost link" onclick={() => customer && onsales?.(customer)}>Ver vendas</button>{/if}
+          {#if onfile}<button class="ghost link" onclick={() => customer && onfile?.(customer)}>Ver ficha</button>{/if}
         </div>
         {#if data}
           <div class="due">
