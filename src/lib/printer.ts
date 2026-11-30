@@ -105,12 +105,17 @@ export function saleTicket(s: Settings, sale: Sale, extra: SaleTicketExtra, open
 export function receiptTicket(
   s: Settings,
   r: Receipt,
-  extra: StoreInfo & { customer: string },
+  extra: StoreInfo & { customer: string; secondCopy?: Date },
   openDrawer = false,
 ): number[] {
   const t = new Ticket(s.paperColumns)
   if (openDrawer) t.drawer()
   header(t, extra, `RECEBIMENTO #${r.code}`)
+  // Reimpressão: marcada, para não passar por outro pagamento.
+  if (extra.secondCopy) {
+    t.align('center').bold(true).line('*** 2a VIA ***').bold(false)
+    t.line(`Reimpresso em ${extra.secondCopy.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}`).align('left').rule()
+  }
   t.line(new Date(r.created_at).toLocaleString('pt-BR'))
   t.line(`Cliente: ${extra.customer}`).rule()
   t.pair('Parcelas', fmt(r.principal))

@@ -42,6 +42,12 @@
     receiveCustomer = c
     tab = 'receive'
   }
+  /** "Ver vendas" no Receber: abre a consulta filtrada no cliente. */
+  let salesCustomer = $state<Customer | null>(null)
+  function salesFor(c: Customer) {
+    salesCustomer = c
+    tab = 'sales'
+  }
   onMount(() => {
     session.refresh()
     session.ping()
@@ -177,10 +183,17 @@
             onsaleloaded={() => (receiveSale = null)}
             pick={receiveCustomer}
             onpicked={() => (receiveCustomer = null)}
+            onsales={salesFor}
           />
         </div>
         <div class="tab" class:hidden={tab !== 'sales'}>
-          <SalesScreen active={tab === 'sales' && !settingsOpen && !cashOpen} onreceive={receiveFrom} />
+          <SalesScreen
+            active={tab === 'sales' && !settingsOpen && !cashOpen}
+            onreceive={receiveFrom}
+            pick={salesCustomer}
+            onpicked={() => (salesCustomer = null)}
+            onreceivecustomer={receiveFor}
+          />
         </div>
       {/key}
     </main>

@@ -276,6 +276,8 @@ export interface SaleDetail extends Sale {
     methods: string[]
     received_by: string | null
     created_at: string
+    /** Recebimento inteiro, para reimprimir a 2ª via (servidor antigo não manda). */
+    print?: Receipt
   }[]
 }
 
@@ -292,6 +294,8 @@ export interface SaleFilters {
   payment_type?: string
   status?: string
   this_terminal?: boolean
+  /** Histórico do cliente: todas as vendas dele, de qualquer data. */
+  customer_id?: string
   /** Troca: vendas dos últimos 90 dias, pelo número, cliente ou código da peça. */
   scope?: 'troca'
   page?: number
