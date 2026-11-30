@@ -423,10 +423,15 @@
                     </div>
                   {/each}
                   {#if d.discount > 0}<div class="line muted"><span>Desconto</span><span class="num">− {fmt(d.discount)}</span></div>{/if}
-                  {#if d.payment_type === 'crediario'}
-                    <div class="line"><span>Falta pagar</span><strong class="num" class:red={(d.remaining_amount ?? 0) > 0}>{fmt(d.remaining_amount)}</strong></div>
-                  {/if}
+                  <div class="line total"><span>Total</span><span class="num">{fmt(d.total)}</span></div>
                   <div class="acts">
+                    {#if d.payment_type === 'crediario' && d.status !== 'cancelled'}
+                      {#if (d.remaining_amount ?? 0) > 0}
+                        <span class="badge soon">Falta pagar {fmt(d.remaining_amount)}</span>
+                      {:else}
+                        <span class="badge ok">Quitada</span>
+                      {/if}
+                    {/if}
                     {#if onopensale}<button class="ghost link" onclick={() => onopensale?.(String(d.code))}>Abrir em Vendas</button>{/if}
                     <span class="spacer"></span>
                     {#if canCarne}
@@ -843,10 +848,15 @@
     gap: 10px;
     font-size: 14px;
   }
+  .line.total {
+    font-weight: 800;
+    padding-top: 6px;
+    border-top: 1px solid var(--line-soft);
+  }
   .acts {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 12px;
     padding-top: 4px;
   }
   .acts button:not(.link) {
