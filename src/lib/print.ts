@@ -14,7 +14,7 @@ import {
   sendToSystemPrinter,
 } from './printer'
 import { session } from './session.svelte'
-import type { Settings } from './settings'
+import { carneA4Link, type Settings } from './settings'
 
 export interface PrintResult {
   ok: boolean
@@ -131,7 +131,9 @@ const carneAdjust = (s: Settings): CarneAdjust => ({ dx: s.carneDx, dy: s.carneD
 /** Imprime o carnê das parcelas em aberto da venda: folha A4 no navegador ou na matricial. */
 export async function printCarne(sale: Pick<Sale, 'id' | 'carne_a4_url'>): Promise<PrintResult> {
   const s = session.settings
-  if (s.carneFormat === 'a4') return openHalfSheet(sale.carne_a4_url ?? undefined, 'O carnê')
+  if (s.carneFormat === 'a4') {
+    return openHalfSheet(sale.carne_a4_url ? carneA4Link(sale.carne_a4_url, s.carneA4Model) : undefined, 'O carnê')
+  }
   if (s.carneFormat !== 'lx300' || !s.carnePrinter) return { ok: false, message: 'Escolha o tipo de carnê em Configurações (F12).' }
   const saleId = sale.id
   try {

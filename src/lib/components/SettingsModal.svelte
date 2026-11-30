@@ -3,13 +3,14 @@
   import { halfSheet, printCarneTest } from '../print'
   import { inTauri, listPrinters, sendToPrinter, testTicket } from '../printer'
   import { session } from '../session.svelte'
-  import type { Settings } from '../settings'
+  import { CARNE_A4_MODELS, type Settings } from '../settings'
   import Modal from './Modal.svelte'
 
   let { onclose }: { onclose: () => void } = $props()
 
   let form = $state<Settings>({ ...session.settings })
   const storeFormat = session.company?.receipt_format ?? 'termica'
+  const storeCarne = session.company?.carne_a4_format ?? 'padrao'
   let printers = $state<string[]>([])
   let status = $state<{ ok: boolean; text: string } | null>(null)
   let testing = $state(false)
@@ -136,7 +137,22 @@
     </select>
   </label>
   {#if form.carneFormat === 'a4'}
-    <p class="muted small">Duas vias (canhoto da loja e via do cliente), 4 parcelas por folha. Abre no navegador já na janela de impressão.</p>
+  <label>
+    Modelo da folha A4
+    <select bind:value={form.carneA4Model}>
+      <option value="loja">Padrão da loja ({CARNE_A4_MODELS[storeCarne]})</option>
+      <option value="padrao">Padrão (4 por folha)</option>
+      <option value="capa">Para capa (5 por folha)</option>
+    </select>
+  </label>
+    <p class="muted small">
+      {#if (form.carneA4Model === 'loja' ? storeCarne : form.carneA4Model) === 'capa'}
+        Para grampear na capa do carnê: as duas vias saem do mesmo tamanho, 5 parcelas por folha.
+      {:else}
+        Duas vias (canhoto da loja e via do cliente), 4 parcelas por folha.
+      {/if}
+      Abre no navegador já na janela de impressão.
+    </p>
   {:else if form.carneFormat === 'lx300'}
   <label>
     Impressora do carnê
