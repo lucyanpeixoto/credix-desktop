@@ -4,6 +4,7 @@
   import { splitInstallments, type CartItem } from '../cart'
   import { dueDateIso, fmt, fmtDate, PAYMENT_LABELS, parseMoney, round2, todayIso } from '../money'
   import { session } from '../session.svelte'
+  import BackdateModal, { type Backdate } from './BackdateModal.svelte'
   import CustomerPicker from './CustomerPicker.svelte'
   import Modal from './Modal.svelte'
   import PixModal from './PixModal.svelte'
@@ -31,12 +32,29 @@
     onclose: () => void
   } = $props()
 
+  // Venda que ficou no papel (dono e gerente): entra com a data em que aconteceu.
+  let backdate = $state<Backdate | null>(null)
+  let pickingDate = $state(false)
+  /** Dia da venda: as parcelas contam a partir dele. */
+  const baseDay = $derived(backdate?.date ?? todayIso())
+
   type Pay = 'dinheiro' | 'pix' | 'debito' | 'credito' | 'pix_online' | 'misto' | 'crediario'
+  // Pix com QR é só na hora: some na venda de outro dia.
   const options = $derived<Pay[]>(
-    session.pixOnline
+    session.pixOnline && !backdate
       ? ['dinheiro', 'pix_online', 'pix', 'debito', 'credito', 'misto', 'crediario']
       : ['dinheiro', 'pix', 'debito', 'credito', 'misto', 'crediario'],
   )
+
+  function pickDate(b: Backdate | null) {
+    backdate = b
+    pickingDate = false
+    firstDue = dueDateIso(b?.date ?? todayIso(), days, 1)
+    if (b) {
+      if (payment === 'pix_online') payment = 'pix'
+      if (downType === 'pix_online') downType = 'pix'
+    }
+  }
 
   const subtotal = $derived(round2(items.reduce((s, i) => s + i.unit_price * i.quantity, 0)))
   const total = $derived(round2(subtotal - discount))
@@ -107,7 +125,7 @@
 
   function setInterval(d: number) {
     days = d
-    firstDue = dueDateIso(todayIso(), d, 1)
+    firstDue = dueDateIso(baseDay, d, 1)
   }
 
   const weekday = (iso: string) => {
@@ -131,7 +149,8 @@
       if (!customer) return 'Crediário precisa de um cliente.'
       if (!(Number(count) >= 1 && Number(count) <= 60)) return 'Parcelas: de 1 a 60.'
       if (!(Number(days) >= 1 && Number(days) <= 365)) return 'Intervalo: de 1 a 365 dias.'
-      if (firstDue && firstDue < todayIso()) return 'O 1º vencimento não pode ser no passado.'
+      if (firstDue && firstDue < baseDay)
+        return backdate ? 'O 1º vencimento não pode ser antes da data da venda.' : 'O 1º vencimento não pode ser no passado.'
       if (down > 0 && down >= due) return 'A entrada deve ser menor que o total.'
     }
     return ''
@@ -148,6 +167,8 @@
       use_credit: credit > 0 || null,
       discount: discount || null,
       consignment_id: consignmentId,
+      sold_on: backdate?.date ?? null,
+      sold_on_reason: backdate?.reason ?? null,
       items: items.map((i) =>
         i.product_id
           ? { product_id: i.product_id, product_variant_id: i.variant_id ?? null, quantity: i.quantity }
@@ -200,7 +221,7 @@
   }
 
   function keydown(e: KeyboardEvent) {
-    if (pickingCustomer || pix) return
+    if (pickingCustomer || pickingDate || pix) return
     const target = e.target as HTMLElement
     const typing = target?.tagName === 'INPUT' || target?.tagName === 'SELECT'
     const enterSubmits = typing ? target.dataset.submit !== undefined : target?.tagName !== 'BUTTON'
@@ -228,6 +249,15 @@
     <span class="muted">{credit > 0 ? 'A pagar' : 'Total'}</span>
     <strong>{fmt(due)}</strong>
   </div>
+
+  {#if backdate}
+    <div class="backdate">
+      <span>Venda de <strong>{fmtDate(backdate.date)}</strong> · {backdate.reason}</span>
+      <span class="spacer"></span>
+      <button class="ghost" onclick={() => (pickingDate = true)}>Alterar</button>
+      <button class="ghost" onclick={() => pickDate(null)}>Hoje</button>
+    </div>
+  {/if}
 
   {#if balance > 0 && customer}
     <label class="credit" class:off={!useCredit}>
@@ -319,7 +349,7 @@
           {/each}
         </div>
       </div>
-      <label>1º vencimento <input type="date" min={todayIso()} bind:value={firstDue} /></label>
+      <label>1º vencimento <input type="date" min={baseDay} bind:value={firstDue} /></label>
     </div>
     <div class="grid2">
       <label>Entrada (opcional) <input bind:value={downPayment} inputmode="decimal" placeholder="R$ 0,00" data-submit /></label>
@@ -337,7 +367,7 @@
     {#if schedule.length && !problem}
       <div class="schedule">
         {#if down > 0}
-          <div><span>Entrada</span><span class="muted">hoje · recebida agora</span><strong>{fmt(down)}</strong></div>
+          <div><span>Entrada</span><span class="muted">{backdate ? `${fmtDate(backdate.date)} · recebida no dia` : 'hoje · recebida agora'}</span><strong>{fmt(down)}</strong></div>
         {/if}
         {#each schedule as s (s.label)}
           <div>
@@ -362,6 +392,9 @@
   {#if error}<div class="alert">{error}</div>{/if}
 
   {#snippet footer()}
+    {#if session.seller?.can_manage && !backdate}
+      <button class="ghost other-day" onclick={() => (pickingDate = true)} title="Lançar uma venda que ficou no papel, com a data em que aconteceu">Venda de outro dia?</button>
+    {/if}
     <button onclick={onclose}>Voltar</button>
     <button class="primary big" onclick={confirm} disabled={saving || !!problem}>
       {saving ? 'Gravando…' : payment === 'pix_online' && !paidByCredit ? 'Gerar Pix' : 'Confirmar venda'}<kbd>F9</kbd>
@@ -377,6 +410,10 @@
       pickingCustomer = false
     }}
   />
+{/if}
+
+{#if pickingDate}
+  <BackdateModal current={backdate} onpick={pickDate} onclose={() => (pickingDate = false)} />
 {/if}
 
 {#if pix}
@@ -398,6 +435,28 @@
     font-weight: 800;
     letter-spacing: -0.02em;
     line-height: 1;
+  }
+  .backdate {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 6px 6px 14px;
+    border-radius: 12px;
+    background: var(--warn-bg);
+    color: var(--warn);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .backdate button {
+    height: 30px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+  .other-day {
+    margin-right: auto;
+    color: var(--faint);
+    font-size: 12px;
+    font-weight: 600;
   }
   .credit {
     display: flex;

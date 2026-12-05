@@ -275,6 +275,8 @@ export interface Sale {
   discount: number
   total: number
   created_at_formatted: string
+  /** Venda de outro dia: a data e o caixa em que entrou (null: não houve caixa naquele dia). */
+  backdate?: { date: string; cash_session: { id: string; closed: boolean } | null } | null
   customer: { id: string; name: string; code?: string | number | null; cpf_formatted?: string | null; phone_formatted?: string | null } | null
   seller?: { id: string; name: string; first_name: string } | null
   user?: { id: string; name: string; first_name: string } | null
