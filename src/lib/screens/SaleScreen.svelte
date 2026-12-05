@@ -550,10 +550,11 @@
     reset()
     if (closedConsignment) loadConsignmentCount()
     loadProducts()
-    const cashIn =
+    // Venda de outro dia: o dinheiro já não está na gaveta de hoje.
+    const cashIn = !sale.backdate && (
       (sale.payment_type === 'dinheiro' && sale.total - (sale.credit_used ?? 0) > 0) ||
       (sale.payment_methods ?? []).some((m) => m.payment_type === 'dinheiro') ||
-      (sale.installments ?? []).some((i) => i.status === 'paid')
+      (sale.installments ?? []).some((i) => i.status === 'paid'))
     if (session.settings.autoPrint && canPrintReceipt(session.settings)) {
       done.print = await printSale(sale, { cashTendered, drawer: cashIn })
     } else if (cashIn) {
@@ -1164,6 +1165,15 @@
       {#if done.sale.payment_type === 'crediario' && done.sale.installments?.length}
         <div class="muted small">
           {done.sale.installments.length} parcela(s), última em {fmtDate(done.sale.installments[done.sale.installments.length - 1].due_date)}
+        </div>
+      {/if}
+      {#if done.sale.backdate}
+        {@const b = done.sale.backdate}
+        <div class="alert warn">
+          Lançada em {fmtDate(b.date)}.
+          {#if !b.cash_session}Não houve caixa nesse dia: a venda ficou fora do caixa.
+          {:else if b.cash_session.closed}Entrou no caixa daquele dia, que já estava fechado: a conferência foi refeita.
+          {:else}Entrou no caixa daquele dia.{/if}
         </div>
       {/if}
       {#if done.print}
