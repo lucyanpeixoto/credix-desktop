@@ -230,6 +230,10 @@ export interface Consignment {
   pieces: number
   total: number
   items: ConsignmentItem[]
+  /** Encerrado: quando, a venda que cobrou as peças e se dá para reabrir (só sem venda). */
+  closed_at?: string | null
+  sale_code?: number | null
+  can_reopen?: boolean
   /** Comprovante em meia folha A4 (link assinado). */
   half_sheet_url?: string
 }
@@ -626,6 +630,14 @@ export class Api {
 
   // Vendas
   createSale(body: Record<string, unknown>, key?: string) {
+  /** Os últimos encerrados, para reabrir o que fechou por engano. */
+  closedConsignments() {
+    return this.request<{ data: Consignment[] }>('GET', 'consignments', { query: { status: 'closed' } })
+  }
+  /** Encerrado por engano: as peças saem do estoque de novo, com prazo novo. */
+  reopenConsignment(id: string, dueDate: string, key?: string) {
+    return this.request<Consignment>('POST', `consignments/${id}/reopen`, { body: { due_date: dueDate }, key })
+  }
     return this.request<Sale & { pix: PixCharge | null }>('POST', 'sales', { body, key })
   }
   sale(id: string) {
