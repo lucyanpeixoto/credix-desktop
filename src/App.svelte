@@ -2,6 +2,7 @@
   import { onMount } from 'svelte'
   import type { Customer, Sale } from './lib/api'
   import CustomersScreen from './lib/screens/CustomersScreen.svelte'
+  import ManagementScreen from './lib/screens/ManagementScreen.svelte'
   import AfterHoursModal from './lib/components/AfterHoursModal.svelte'
   import CashModal from './lib/components/CashModal.svelte'
   import ConnectionBadge from './lib/components/ConnectionBadge.svelte'
@@ -24,7 +25,7 @@
   import Icon from './lib/ui/Icon.svelte'
   import Logo from './lib/ui/Logo.svelte'
 
-  let tab = $state<'sale' | 'receive' | 'sales' | 'customers'>('sale')
+  let tab = $state<'sale' | 'receive' | 'sales' | 'customers' | 'manage'>('sale')
   let settingsOpen = $state(false)
   let cashOpen = $state(false)
   let helpOpen = $state(false)
@@ -110,6 +111,9 @@
     } else if (e.altKey && e.key.toLowerCase() === 'c') {
       e.preventDefault()
       tab = 'customers'
+    } else if (e.altKey && e.key.toLowerCase() === 'g' && session.seller.can_manage) {
+      e.preventDefault()
+      tab = 'manage'
     } else if (e.key === 'F8' && session.cash?.session) {
       e.preventDefault()
       if (!modalStack.open && session.seller) cashOpen = true
@@ -149,6 +153,9 @@
         <button class:on={tab === 'receive'} onclick={() => (tab = 'receive')} title="Receber (F2)">Receber <kbd>F2</kbd></button>
         <button class:on={tab === 'sales'} onclick={() => (tab = 'sales')} title="Consulta de vendas (F5)">Vendas <kbd>F5</kbd></button>
         <button class:on={tab === 'customers'} onclick={() => (tab = 'customers')} title="Clientes: cadastro e ficha (Alt+C)">Clientes <kbd>Alt+C</kbd></button>
+        {#if session.seller.can_manage}
+          <button class:on={tab === 'manage'} onclick={() => (tab = 'manage')} title="Gestão: o dia, atrasados, comissões, produtos e etiquetas (Alt+G)">Gestão <kbd>Alt+G</kbd></button>
+        {/if}
       </nav>
       <span class="spacer"></span>
       <UpdateButton />
@@ -178,9 +185,9 @@
     </header>
     <main>
       <!-- Abrir (ou fechar o de outro dia) só para vender e receber; as consultas (vendas e clientes) não precisam. -->
-      {#if session.needsCashClose && tab !== 'sales' && tab !== 'customers'}
+      {#if session.needsCashClose && tab !== 'sales' && tab !== 'customers' && tab !== 'manage'}
         <div class="tab"><StaleCash /></div>
-      {:else if session.needsCashOpen && tab !== 'sales' && tab !== 'customers'}
+      {:else if session.needsCashOpen && tab !== 'sales' && tab !== 'customers' && tab !== 'manage'}
         <div class="tab"><OpenCash /></div>
       {/if}
       {#key session.seller.id}
@@ -215,6 +222,11 @@
             onopensale={openSale}
           />
         </div>
+        {#if session.seller.can_manage}
+          <div class="tab" class:hidden={tab !== 'manage'}>
+            <ManagementScreen active={tab === 'manage' && !settingsOpen && !cashOpen} onreceive={receiveFor} onfile={fileFor} />
+          </div>
+        {/if}
       {/key}
     </main>
   </div>
