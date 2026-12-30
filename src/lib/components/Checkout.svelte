@@ -112,7 +112,9 @@
   const financed = $derived(round2(Math.max(0, due - down)))
   // O vale paga tudo: fecha sem receber nada (em "Dinheiro", com zero).
   const paidByCredit = $derived(total > 0 && due <= 0)
-  const plan = $derived(splitInstallments(financed, Math.max(1, Math.min(60, Number(count) || 1))))
+  /** Até quantas parcelas a loja vende no crediário. */
+  const maxCount = $derived(session.company?.max_installments ?? 6)
+  const plan = $derived(splitInstallments(financed, Math.max(1, Math.min(maxCount, Number(count) || 1))))
   const schedule = $derived(
     plan.map((amount, i) => ({ label: `${i + 1}/${plan.length}`, due: firstDue ? dueDateIso(firstDue, days, i) : '', amount })),
   )
@@ -147,7 +149,7 @@
     }
     if (payment === 'crediario') {
       if (!customer) return 'Crediário precisa de um cliente.'
-      if (!(Number(count) >= 1 && Number(count) <= 60)) return 'Parcelas: de 1 a 60.'
+      if (!(Number(count) >= 1 && Number(count) <= maxCount)) return `Parcelas: de 1 a ${maxCount}.`
       if (!(Number(days) >= 1 && Number(days) <= 365)) return 'Intervalo: de 1 a 365 dias.'
       if (firstDue && firstDue < baseDay)
         return backdate ? 'O 1º vencimento não pode ser antes da data da venda.' : 'O 1º vencimento não pode ser no passado.'
@@ -332,7 +334,7 @@
     <div class="field">
       <span class="label">Parcelas</span>
       <div class="parcels">
-        {#each Array.from({ length: 12 }, (_, i) => i + 1) as n (n)}
+        {#each Array.from({ length: maxCount }, (_, i) => i + 1) as n (n)}
           <button class:selected={count === n} onclick={() => (count = n)}>
             <strong>{n}×</strong>
             <small>{fmt(round2(financed / n))}</small>
