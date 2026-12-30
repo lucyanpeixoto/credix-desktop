@@ -158,6 +158,8 @@ export interface Customer {
   overdue_count?: number
   /** Saldo do vale-troca (troca feita antes, ainda não usada). */
   credit_balance?: number
+  /** Ficha de cadastro em meia folha A4 (só na ficha da tela Clientes). */
+  half_sheet_url?: string
   // Cadastro completo (lista paginada e ficha da tela Clientes).
   cpf?: string | null
   phone?: string | null

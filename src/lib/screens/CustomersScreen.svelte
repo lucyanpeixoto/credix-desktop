@@ -5,7 +5,7 @@
   import Modal from '../components/Modal.svelte'
   import { modalStack } from '../components/modalStack'
   import { fmt, fmtDate, PAYMENT_LABELS } from '../money'
-  import { canPrintCarne, canPrintReceipt, printCarne, printReceipt, printSale, type PrintResult } from '../print'
+  import { canPrintCarne, canPrintReceipt, printCarne, printCustomerFile, printReceipt, printSale, type PrintResult } from '../print'
   import { session } from '../session.svelte'
   import Icon from '../ui/Icon.svelte'
 
@@ -223,6 +223,14 @@
     printing = null
   }
 
+  /** Ficha de cadastro em meia folha A4: dobrada, vira o envelope da via do carnê. */
+  async function printFile() {
+    if (!file || printing) return
+    printing = 'file'
+    print = await printCustomerFile(file.customer)
+    printing = null
+  }
+
   function onSaved(c: Customer) {
     const was = editing
     editing = false
@@ -345,6 +353,7 @@
           </span>
         </div>
         <button onclick={() => (editing = 'edit')} disabled={!file}><Icon name="user" size={16} /> Editar <kbd>F7</kbd></button>
+        <button onclick={printFile} disabled={!file || !!printing} title="Imprime a ficha de cadastro em meia folha A4"><Icon name="printer" size={16} /> {printing === 'file' ? 'Abrindo…' : 'Imprimir ficha'}</button>
         {#if onreceive}
           <button class="primary" onclick={receive} disabled={!debt || debt.total_due <= 0}><Icon name="cash" size={16} /> Receber <kbd>Shift+F2</kbd></button>
         {/if}
@@ -357,7 +366,6 @@
         <div class="info">
           <div><span class="lbl">CPF</span><strong>{cust.cpf_formatted ?? '—'}</strong></div>
           <div><span class="lbl">Telefone</span><strong>{cust.phone_formatted ?? '—'}</strong></div>
-          <div><span class="lbl">E-mail</span><strong>{cust.email || '—'}</strong></div>
           <div class="wide"><span class="lbl">Endereço</span><strong>{address || '—'}</strong></div>
           {#if cust.information}<div class="wide"><span class="lbl">Observações</span><span>{cust.information}</span></div>{/if}
         </div>
