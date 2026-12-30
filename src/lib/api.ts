@@ -17,6 +17,8 @@ export interface Company {
   low_stock_threshold?: number
   /** Até quantas parcelas a loja vende no crediário (configurado na loja). */
   max_installments?: number
+  /** Até quantos dias depois da venda o vendedor marca o 1º vencimento do crediário. */
+  first_due_max_days?: number
   /** Comprovante: cupom da térmica ou meia folha A4 na impressora comum. */
   receipt_format?: 'termica' | 'meia_a4'
   /** Modelo do carnê A4 da loja: padrão (4 por folha) ou para capa (5 por folha). */
