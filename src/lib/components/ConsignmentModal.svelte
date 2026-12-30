@@ -44,7 +44,12 @@
   }
 
   // svelte-ignore state_referenced_locally
-  let tab = $state<'new' | 'open'>(items.length && start === 'new' ? 'new' : 'open')
+  let tab = $state<'new' | 'open' | 'closed'>(items.length && start === 'new' ? 'new' : 'open')
+  /** Encerrados (carregados ao abrir a aba) e o que está sendo reaberto, com o prazo novo. */
+  let closedList = $state<Consignment[]>([])
+  let closedLoading = $state(false)
+  let reopening = $state<Consignment | null>(null)
+  let reopenDue = $state(inDays(DEFAULT_DAYS))
   let list = $state<Consignment[]>([])
   let loading = $state(true)
   let error = $state('')
@@ -83,6 +88,39 @@
     }
   }
   onMount(load)
+
+  async function showClosed() {
+    tab = 'closed'
+    reopening = null
+    closedLoading = true
+    error = ''
+    try {
+      closedList = (await session.api.closedConsignments()).data
+    } catch (e) {
+      error = (e as Error).message
+    } finally {
+      closedLoading = false
+    }
+  }
+
+  async function reopen() {
+    if (!reopening || saving || !reopenDue || reopenDue < todayIso()) return
+    saving = true
+    error = ''
+    try {
+      const c = await session.api.reopenConsignment(reopening.id, reopenDue, attempt.keyFor(['reopen', reopening.id, reopenDue]))
+      attempt.reset()
+      closedList = closedList.filter((x) => x.id !== c.id)
+      reopening = null
+      await load()
+      tab = 'open'
+      onchanged()
+    } catch (e) {
+      error = (e as Error).message
+    } finally {
+      saving = false
+    }
+  }
 
   async function create() {
     if (saving || problem || !customer) return
@@ -268,6 +306,7 @@
     <div class="tabs">
       <button class:on={tab === 'new'} onclick={() => (tab = 'new')}>Nova</button>
       <button class:on={tab === 'open'} onclick={() => (tab = 'open')}>Em aberto{list.length ? ` (${list.length})` : ''}</button>
+      <button class:on={tab === 'closed'} onclick={showClosed}>Encerrados</button>
     </div>
 
     {#if tab === 'new'}
@@ -320,6 +359,44 @@
             : 'As peças saem do estoque agora e voltam quando o cliente devolver. Nada é cobrado ainda.'}
         </p>
         {#if problem}<div class="alert warn">{problem}</div>{/if}
+      {/if}
+    {:else if tab === 'closed'}
+      {#if closedLoading}
+        <p class="muted empty">Carregando…</p>
+      {:else if !closedList.length}
+        <p class="muted empty">Nada encerrado ainda.</p>
+      {:else}
+        <div class="rows">
+          {#each closedList as c (c.id)}
+            <div class="line">
+              <span class="what">
+                <strong>#{c.code} · {c.customer?.name ?? 'Cliente'} <em class:res={c.kind === 'reservation'}>{c.kind === 'reservation' ? 'Reserva' : 'Condicional'}</em></strong>
+                <small>{c.pieces} {c.pieces === 1 ? 'peça' : 'peças'} · {c.items.map((i) => i.name).slice(0, 2).join(', ')}{c.items.length > 2 ? '…' : ''}</small>
+                <small
+                  >{c.sale_code ? `Cobrado na venda #${c.sale_code}` : c.kind === 'reservation' ? 'Desistiu' : 'Devolveu tudo'}{c.closed_at
+                    ? ` · encerrado em ${fmtDate(c.closed_at)}`
+                    : ''}</small
+                >
+              </span>
+              {#if c.can_reopen}
+                <button onclick={() => ((reopening = c), (reopenDue = inDays(DEFAULT_DAYS)))}>Reabrir</button>
+              {/if}
+            </div>
+          {/each}
+        </div>
+        {#if reopening}
+          <div class="row">
+            <label
+              >{reopening.kind === 'reservation' ? 'Guardar' : 'Devolver'} #{reopening.code} até
+              <input type="date" min={todayIso()} bind:value={reopenDue} /></label
+            >
+            <button class="primary" disabled={saving || !reopenDue || reopenDue < todayIso()} onclick={reopen}
+              >{saving ? 'Reabrindo…' : `Reabrir: ${reopening.pieces} ${reopening.pieces === 1 ? 'peça sai' : 'peças saem'} do estoque`}</button
+            >
+          </div>
+        {:else}
+          <p class="muted">Só reabre o que foi encerrado sem venda. Se as peças foram cobradas, cancele a venda antes.</p>
+        {/if}
       {/if}
     {:else if loading}
       <p class="muted empty">Carregando…</p>

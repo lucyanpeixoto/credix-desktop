@@ -15,6 +15,8 @@ export interface Company {
   cash_control: boolean
   /** Até quantas unidades conta como estoque baixo (configurado na loja). */
   low_stock_threshold?: number
+  /** Até quantas parcelas a loja vende no crediário (configurado na loja). */
+  max_installments?: number
   /** Comprovante: cupom da térmica ou meia folha A4 na impressora comum. */
   receipt_format?: 'termica' | 'meia_a4'
   /** Modelo do carnê A4 da loja: padrão (4 por folha) ou para capa (5 por folha). */
@@ -228,6 +230,10 @@ export interface Consignment {
   pieces: number
   total: number
   items: ConsignmentItem[]
+  /** Encerrado: quando, a venda que cobrou as peças e se dá para reabrir (só sem venda). */
+  closed_at?: string | null
+  sale_code?: number | null
+  can_reopen?: boolean
   /** Comprovante em meia folha A4 (link assinado). */
   half_sheet_url?: string
 }
@@ -299,6 +305,9 @@ export interface Sale {
 export interface SaleDetail extends Sale {
   terminal: string | null
   can_cancel: boolean
+  /** Gerente ou dono pode trocar a forma ou refazer as parcelas; o saldo que seria redistribuído. */
+  can_change_payment?: boolean
+  change_balance?: number
   public_url: string | null
   whatsapp_message: string | null
   customer_phone: string | null
@@ -621,6 +630,14 @@ export class Api {
   returnConsignment(id: string, key?: string) {
     return this.request<Consignment>('POST', `consignments/${id}/return`, { body: {}, key })
   }
+  /** Os últimos encerrados, para reabrir o que fechou por engano. */
+  closedConsignments() {
+    return this.request<{ data: Consignment[] }>('GET', 'consignments', { query: { status: 'closed' } })
+  }
+  /** Encerrado por engano: as peças saem do estoque de novo, com prazo novo. */
+  reopenConsignment(id: string, dueDate: string, key?: string) {
+    return this.request<Consignment>('POST', `consignments/${id}/reopen`, { body: { due_date: dueDate }, key })
+  }
 
   // Vendas
   createSale(body: Record<string, unknown>, key?: string) {
@@ -636,6 +653,10 @@ export class Api {
   /** Só o layout do carnê (página de teste de alinhamento). */
   carneLayout() {
     return this.request<CarneData>('GET', 'carne/layout')
+  }
+  /** Troca a forma de pagamento ou refaz as parcelas do saldo em aberto. */
+  changeSalePayment(id: string, body: Record<string, unknown>, key?: string) {
+    return this.request<SaleDetail>('POST', `sales/${id}/payment`, { body, key })
   }
   cancelSale(id: string, reason: string, key?: string) {
     return this.request<SaleDetail>('POST', `sales/${id}/cancel`, { body: { reason }, key })
