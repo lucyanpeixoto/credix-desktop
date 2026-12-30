@@ -4,7 +4,8 @@
   import { Attempt } from '../attempt'
   import Modal from '../components/Modal.svelte'
   import { modalStack } from '../components/modalStack'
-  import { fmt, fmtDate, PAYMENT_LABELS, todayIso } from '../money'
+  import { splitInstallments } from '../cart'
+  import { dueDateIso, fmt, fmtDate, PAYMENT_LABELS, round2, todayIso } from '../money'
   import { canPrintCarne, canPrintReceipt, printCarne, printReceipt, printSale, type PrintResult } from '../print'
   import { session } from '../session.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -141,6 +142,7 @@
   async function open(s: Sale | undefined) {
     print = null
     cancelled = null
+    changed = false
     menuOpen = false
     if (!s) {
       detail = null
@@ -184,6 +186,91 @@
       cancelError = (err as Error).message
     } finally {
       cancelBusy = false
+    }
+  }
+
+  // Alterar pagamento (gerente ou dono): troca a forma ou refaz as parcelas do saldo.
+  const CHANGE_TYPES = ['dinheiro', 'pix', 'debito', 'credito', 'crediario']
+  const CHANGE_INTERVALS: [number, string][] = [
+    [30, 'Mensal'],
+    [15, 'Quinzenal'],
+    [7, 'Semanal'],
+  ]
+  let changing = $state(false)
+  let changeType = $state('crediario')
+  let changeCount = $state(1)
+  let changeDays = $state(30)
+  let changeFirstDue = $state('')
+  let changeReason = $state('')
+  let changeBusy = $state(false)
+  let changeError = $state('')
+  let changed = $state(false)
+  const changeAttempt = new Attempt()
+
+  const maxCount = $derived(session.company?.max_installments ?? 6)
+  const changeBalance = $derived(detail?.change_balance ?? 0)
+  /** Já recebeu algo no crediário: o saldo se quita no Receber, não vira à vista. */
+  const changeReceived = $derived(
+    !!detail && detail.payment_type === 'crediario' && (detail.installments ?? []).some((i) => i.status === 'paid' || i.status === 'partial'),
+  )
+  const changeTypes = $derived(
+    CHANGE_TYPES.filter((t) =>
+      t === 'crediario' ? !!detail?.customer : t !== detail?.payment_type && !changeReceived,
+    ),
+  )
+  const changePlan = $derived(
+    changeType === 'crediario'
+      ? splitInstallments(changeBalance, Math.max(1, Math.min(maxCount, changeCount))).map((amount, i, all) => ({
+          label: `${i + 1}/${all.length}`,
+          due: changeFirstDue ? dueDateIso(changeFirstDue, changeDays, i) : '',
+          amount,
+        }))
+      : [],
+  )
+  const changeProblem = $derived.by(() => {
+    if (changeType === 'crediario' && (!changeFirstDue || changeFirstDue < todayIso())) return 'O 1º vencimento não pode ser no passado.'
+    if (changeReason.trim().length < 10) return 'Diga o motivo (mín. 10 letras).'
+    return ''
+  })
+
+  function openChange() {
+    if (!detail) return
+    menuOpen = false
+    const open = (detail.installments ?? []).filter((i) => i.status !== 'paid' && i.status !== 'cancelled').length
+    changeType = detail.payment_type === 'crediario' ? 'crediario' : (changeTypes[0] ?? 'crediario')
+    changeCount = Math.max(1, Math.min(maxCount, open || 1))
+    changeDays = 30
+    changeFirstDue = dueDateIso(todayIso(), 30, 1)
+    changeReason = ''
+    changeError = ''
+    changing = true
+  }
+
+  function setChangeDays(d: number) {
+    changeDays = d
+    changeFirstDue = dueDateIso(todayIso(), d, 1)
+  }
+
+  async function confirmChange(e?: SubmitEvent) {
+    e?.preventDefault()
+    if (!detail || changeBusy || changeProblem) return
+    changeBusy = true
+    changeError = ''
+    const body =
+      changeType === 'crediario'
+        ? { payment_type: changeType, installment_count: changeCount, days_between_installments: changeDays, first_due_date: changeFirstDue, reason: changeReason.trim() }
+        : { payment_type: changeType, reason: changeReason.trim() }
+    try {
+      detail = await session.api.changeSalePayment(detail.id, body, changeAttempt.keyFor([detail.id, body]))
+      changeAttempt.reset()
+      changing = false
+      changed = true
+      load()
+      session.loadCash()
+    } catch (err) {
+      changeError = (err as Error).message
+    } finally {
+      changeBusy = false
     }
   }
 
@@ -233,7 +320,7 @@
   const canReceive = $derived(
     !!detail && !!onreceive && !!detail.customer && detail.status !== 'cancelled' && (detail.remaining_amount ?? 0) > 0,
   )
-  const hasMenu = $derived(!!detail && (canReceive || detail.can_cancel))
+  const hasMenu = $derived(!!detail && (canReceive || detail.can_cancel || !!detail.can_change_payment))
 
   function receive() {
     menuOpen = false
@@ -437,6 +524,9 @@
                   {#if canReceive}
                     <button role="menuitem" onclick={receive}><Icon name="cash" size={16} /> Receber</button>
                   {/if}
+                  {#if d.can_change_payment}
+                    <button role="menuitem" onclick={openChange}><Icon name="cash" size={16} /> Alterar pagamento</button>
+                  {/if}
                   {#if d.can_cancel}
                     <button role="menuitem" class="danger" onclick={openCancel}><Icon name="x" size={16} /> Cancelar venda</button>
                   {/if}
@@ -522,6 +612,7 @@
 
         {#if print}<div class="alert" class:ok={print.ok}>{print.ok ? (print.message ?? 'Comprovante impresso.') : `Não imprimiu: ${print.message}`}</div>{/if}
         {#if cancelled}<div class="alert warn">{cancelled}</div>{/if}
+        {#if changed}<div class="alert ok">Pagamento alterado. O que já foi recebido ficou como estava.</div>{/if}
       </div>
 
       <div class="actions">
@@ -569,7 +660,94 @@
   </Modal>
 {/if}
 
+{#if changing && detail}
+  <Modal title={`Alterar pagamento · venda #${detail.code}`} onclose={() => (changing = false)} width="520px">
+    <form id="change-payment" class="cform" onsubmit={confirmChange}>
+      <p class="muted">
+        {#if detail.payment_type === 'crediario'}
+          O que já foi recebido fica como está. O saldo em aberto de {fmt(changeBalance)} é dividido de novo.
+        {:else}
+          Itens, total e estoque não mudam. O caixa em que a venda entrou é corrigido para a nova forma.
+        {/if}
+      </p>
+      <div class="chips">
+        {#each changeTypes as t (t)}
+          <button type="button" class:selected={changeType === t} onclick={() => (changeType = t)}>{PAYMENT_LABELS[t] ?? t}</button>
+        {/each}
+      </div>
+      {#if changeReceived}<p class="muted small">A venda já tem recebimento: para quitar o saldo à vista, use Receber.</p>{/if}
+      {#if changeType === 'crediario'}
+        <div class="parcels">
+          {#each Array.from({ length: maxCount }, (_, i) => i + 1) as n (n)}
+            <button type="button" class:selected={changeCount === n} onclick={() => (changeCount = n)}>
+              <strong>{n}×</strong>
+              <small>{fmt(round2(changeBalance / n))}</small>
+            </button>
+          {/each}
+        </div>
+        <div class="chips">
+          {#each CHANGE_INTERVALS as [d, name] (d)}
+            <button type="button" class:selected={changeDays === d} onclick={() => setChangeDays(d)}>{name}</button>
+          {/each}
+        </div>
+        <label>1º vencimento <input type="date" min={todayIso()} bind:value={changeFirstDue} /></label>
+        <div class="newplan">
+          {#each changePlan as p (p.label)}
+            <div><span>{p.label}</span><span class="muted">{p.due ? fmtDate(p.due) : ''}</span><strong>{fmt(p.amount)}</strong></div>
+          {/each}
+        </div>
+      {/if}
+      <label>Motivo <input bind:value={changeReason} maxlength="255" placeholder="Por que está alterando?" /></label>
+      {#if changeError}<div class="alert">{changeError}</div>{/if}
+    </form>
+    {#snippet footer()}
+      <button onclick={() => (changing = false)}>Voltar</button>
+      <button class="primary" type="submit" form="change-payment" disabled={changeBusy || !!changeProblem} title={changeProblem}>
+        {changeBusy ? 'Salvando…' : 'Salvar alteração'}
+      </button>
+    {/snippet}
+  </Modal>
+{/if}
+
 <style>
+  .parcels {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 6px;
+  }
+  .parcels button {
+    height: 52px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    padding: 0 4px;
+    border-radius: 12px;
+  }
+  .parcels strong {
+    font-size: 14px;
+    font-weight: 800;
+  }
+  .parcels small {
+    font-size: 10px;
+    font-weight: 600;
+    opacity: 0.75;
+  }
+  .newplan {
+    max-height: 150px;
+    overflow-y: auto;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+  }
+  .newplan div {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+  .newplan div strong {
+    margin-left: auto;
+  }
   .cform {
     display: grid;
     gap: 12px;

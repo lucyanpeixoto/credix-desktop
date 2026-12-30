@@ -305,6 +305,9 @@ export interface Sale {
 export interface SaleDetail extends Sale {
   terminal: string | null
   can_cancel: boolean
+  /** Gerente ou dono pode trocar a forma ou refazer as parcelas; o saldo que seria redistribuído. */
+  can_change_payment?: boolean
+  change_balance?: number
   public_url: string | null
   whatsapp_message: string | null
   customer_phone: string | null
@@ -627,9 +630,6 @@ export class Api {
   returnConsignment(id: string, key?: string) {
     return this.request<Consignment>('POST', `consignments/${id}/return`, { body: {}, key })
   }
-
-  // Vendas
-  createSale(body: Record<string, unknown>, key?: string) {
   /** Os últimos encerrados, para reabrir o que fechou por engano. */
   closedConsignments() {
     return this.request<{ data: Consignment[] }>('GET', 'consignments', { query: { status: 'closed' } })
@@ -638,6 +638,9 @@ export class Api {
   reopenConsignment(id: string, dueDate: string, key?: string) {
     return this.request<Consignment>('POST', `consignments/${id}/reopen`, { body: { due_date: dueDate }, key })
   }
+
+  // Vendas
+  createSale(body: Record<string, unknown>, key?: string) {
     return this.request<Sale & { pix: PixCharge | null }>('POST', 'sales', { body, key })
   }
   sale(id: string) {
@@ -650,6 +653,10 @@ export class Api {
   /** Só o layout do carnê (página de teste de alinhamento). */
   carneLayout() {
     return this.request<CarneData>('GET', 'carne/layout')
+  }
+  /** Troca a forma de pagamento ou refaz as parcelas do saldo em aberto. */
+  changeSalePayment(id: string, body: Record<string, unknown>, key?: string) {
+    return this.request<SaleDetail>('POST', `sales/${id}/payment`, { body, key })
   }
   cancelSale(id: string, reason: string, key?: string) {
     return this.request<SaleDetail>('POST', `sales/${id}/cancel`, { body: { reason }, key })
