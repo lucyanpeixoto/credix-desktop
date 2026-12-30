@@ -17,6 +17,8 @@ export interface Company {
   low_stock_threshold?: number
   /** Até quantas parcelas a loja vende no crediário (configurado na loja). */
   max_installments?: number
+  /** Até quantos dias depois da venda o vendedor marca o 1º vencimento do crediário. */
+  first_due_max_days?: number
   /** Comprovante: cupom da térmica ou meia folha A4 na impressora comum. */
   receipt_format?: 'termica' | 'meia_a4'
   /** Modelo do carnê A4 da loja: padrão (4 por folha) ou para capa (5 por folha). */
@@ -131,6 +133,50 @@ export interface ProductVariant {
   label: string
   stock: number
   outside?: Outside
+}
+
+/** Gestão no caixa (gerente e dono). */
+export interface OverdueRow {
+  customer: { id: string; code: string | number | null; name: string; phone_formatted: string | null }
+  overdue: number
+  open: number
+  installments: number
+  max_days: number
+  oldest_due: string
+  whatsapp_url: string | null
+}
+export interface OverdueReport {
+  summary: { overdue: number; open: number; rate: number; customers: number; installments: number }
+  data: OverdueRow[]
+}
+export interface DaySummary {
+  date: string
+  sales: { count: number; total: number; avg_ticket: number; previous_total: number }
+  by_payment: { payment_type: string; count: number; total: number }[]
+  by_seller: { seller_id: string; name: string; count: number; total: number }[]
+  received: { count: number; total: number }
+}
+export interface CommissionReport {
+  month: string
+  total: number
+  data: {
+    seller_id: string
+    name: string
+    cash_count: number
+    cash: number
+    credit: number
+    returned: number
+    base: number
+    percent: number
+    commission: number
+  }[]
+}
+export interface QuickProduct {
+  name: string
+  price: number
+  category_id: string
+  stock?: number | null
+  variants?: { size: string | null; color: string | null; stock: number }[]
 }
 
 export interface Outside {
@@ -570,6 +616,29 @@ export class Api {
   }
   closeCash(countedCash: number, notes: string | null) {
     return this.request<{ session: CashSession }>('POST', 'cash/close', { body: { counted_cash: countedCash, notes } })
+  }
+
+  // Gestão (gerente e dono)
+  overdue() {
+    return this.request<OverdueReport>('GET', 'management/overdue')
+  }
+  daySummary(date: string) {
+    return this.request<DaySummary>('GET', 'management/day', { query: { date } })
+  }
+  commissions(month: string) {
+    return this.request<CommissionReport>('GET', 'management/commissions', { query: { month } })
+  }
+  quickProduct(body: QuickProduct, key: string) {
+    return this.request<{ data: Product }>('POST', 'management/products', { body, key })
+  }
+  setProductPrice(id: string, price: number) {
+    return this.request<{ data: Product }>('POST', `management/products/${id}/price`, { body: { price } })
+  }
+  setProductStock(id: string, stock: number, variantId: string | null, key: string) {
+    return this.request<{ data: Product }>('POST', `management/products/${id}/stock`, { body: { stock, variant_id: variantId }, key })
+  }
+  labelSheet(items: Record<string, number>, variants: Record<string, number>) {
+    return this.request<{ url: string }>('POST', 'management/labels', { body: { items, variants } })
   }
 
   // Catálogo

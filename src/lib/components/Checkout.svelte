@@ -119,6 +119,19 @@
     plan.map((amount, i) => ({ label: `${i + 1}/${plan.length}`, due: firstDue ? dueDateIso(firstDue, days, i) : '', amount })),
   )
 
+  /** Dias entre a venda e o 1º vencimento; longe demais, o vendedor é barrado e o gerente confirma. */
+  const dueGap = $derived.by(() => {
+    if (payment !== 'crediario' || !firstDue) return 0
+    const [y1, m1, d1] = baseDay.split('-').map(Number)
+    const [y2, m2, d2] = firstDue.split('-').map(Number)
+    return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000)
+  })
+  const dueLimit = $derived(session.company?.first_due_max_days ?? 45)
+  const dueTooFar = $derived(dueGap > dueLimit)
+  // A confirmação vale para a data vista: mudou o vencimento, confirma de novo.
+  let farDueOk = $state('')
+  const farDuePending = $derived(dueTooFar && !!session.seller?.can_manage && farDueOk !== firstDue)
+
   const INTERVALS: [number, string][] = [
     [30, 'Mensal'],
     [15, 'Quinzenal'],
@@ -154,12 +167,14 @@
       if (firstDue && firstDue < baseDay)
         return backdate ? 'O 1º vencimento não pode ser antes da data da venda.' : 'O 1º vencimento não pode ser no passado.'
       if (down > 0 && down >= due) return 'A entrada deve ser menor que o total.'
+      if (dueTooFar && !session.seller?.can_manage)
+        return `O 1º vencimento passa de ${dueLimit} dias da venda. Só o gerente ou o dono libera um prazo maior.`
     }
     return ''
   })
 
   async function confirm() {
-    if (saving || problem || pix) return
+    if (saving || problem || pix || farDuePending) return
     saving = true
     error = ''
     const type: Pay = paidByCredit ? 'dinheiro' : payment
@@ -391,6 +406,12 @@
     </div>
   {/if}
   {#if problem}<div class="alert warn">{problem}</div>{/if}
+  {#if dueTooFar && !problem && session.seller?.can_manage}
+    <label class="alert warn far-due">
+      <input type="checkbox" checked={farDueOk === firstDue} onchange={(e) => (farDueOk = e.currentTarget.checked ? firstDue : '')} />
+      <span>1º vencimento em <strong>{fmtDate(firstDue)}</strong>, {dueGap} dias depois da venda (o normal da loja é até {dueLimit}). Marque para confirmar que a data está certa.</span>
+    </label>
+  {/if}
   {#if error}<div class="alert">{error}</div>{/if}
 
   {#snippet footer()}
@@ -398,7 +419,7 @@
       <button class="ghost other-day" onclick={() => (pickingDate = true)} title="Lançar uma venda que ficou no papel, com a data em que aconteceu">Venda de outro dia?</button>
     {/if}
     <button onclick={onclose}>Voltar</button>
-    <button class="primary big" onclick={confirm} disabled={saving || !!problem}>
+    <button class="primary big" onclick={confirm} disabled={saving || !!problem || farDuePending}>
       {saving ? 'Gravando…' : payment === 'pix_online' && !paidByCredit ? 'Gerar Pix' : 'Confirmar venda'}<kbd>F9</kbd>
     </button>
   {/snippet}
@@ -574,5 +595,14 @@
   .schedule .muted {
     flex: 1;
     font-size: 12px;
+  }
+  .far-due {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    cursor: pointer;
+  }
+  .far-due input {
+    margin-top: 3px;
   }
 </style>

@@ -12,6 +12,7 @@
         ['F2', 'Receber'],
         ['F5', 'Vendas (consulta)'],
         ['Alt+C', 'Clientes (cadastro e ficha)'],
+        ['Alt+G', 'Gestão (gerente e dono): o dia, atrasados, comissões e produtos'],
         ['F8', 'Caixa: sangria, suprimento e fechamento'],
         ['F11', 'Trocar vendedor (ou Ctrl+L)'],
         ['F12', 'Configurações e impressoras'],
