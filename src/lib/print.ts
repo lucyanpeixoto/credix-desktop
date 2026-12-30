@@ -1,5 +1,5 @@
 // Impressão com as configurações do terminal; nunca derruba a venda se falhar.
-import type { CashMovement, CashSession, Consignment, Receipt, Sale } from './api'
+import type { CashMovement, CashSession, Consignment, Customer, Receipt, Sale } from './api'
 import { carneBytes, carneTestBytes, type CarneAdjust } from './carne'
 import { Ticket } from './escpos'
 import {
@@ -88,6 +88,11 @@ export async function printConsignment(c: Consignment): Promise<PrintResult> {
   } catch (e) {
     return { ok: false, message: String((e as Error)?.message ?? e) }
   }
+}
+
+/** Ficha de cadastro do cliente: sempre em folha A4, com qualquer impressora. */
+export function printCustomerFile(c: Customer): Promise<PrintResult> {
+  return openHalfSheet(c.half_sheet_url, 'A ficha do cliente')
 }
 
 /** Sem impressão automática: entrou dinheiro, abre só a gaveta (sem cupom). */

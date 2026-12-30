@@ -47,7 +47,6 @@
       name: c?.name ?? initial.name ?? '',
       cpf: fmtCpf(c?.cpf ?? initial.cpf ?? ''),
       phone: fmtPhone(c?.phone ?? initial.phone ?? ''),
-      email: c?.email ?? '',
       information: c?.information ?? '',
       address: {
         zipcode: fmtZip(a?.zip_code ?? ''),
@@ -130,7 +129,6 @@
         name: form.name.trim(),
         cpf: digitsOf(form.cpf) || null,
         phone: digitsOf(form.phone) || null,
-        email: text(form.email),
         information: text(form.information),
         // O Credix só grava o endereço com CEP ou rua.
         address: address.zipcode || address.street ? address : null,
@@ -158,7 +156,6 @@
       <input bind:value={form.phone} onblur={() => (form.phone = fmtPhone(form.phone))} inputmode="tel" maxlength="20" placeholder="(00) 00000-0000" />
     </label>
   </div>
-  <label>E-mail <input type="email" bind:value={form.email} maxlength="255" placeholder="opcional" /></label>
   <label>Observações <textarea bind:value={form.information} rows="2" placeholder="opcional"></textarea></label>
 
   <fieldset class="address">
