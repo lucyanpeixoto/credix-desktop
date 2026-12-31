@@ -147,7 +147,7 @@
 
 <form {id} class="form" onsubmit={save}>
   <!-- svelte-ignore a11y_autofocus -->
-  <label>Nome completo <input bind:value={form.name} maxlength="255" required autofocus /></label>
+  <label>Nome completo <input class="upper" bind:value={form.name} maxlength="255" required autofocus /></label>
   <div class="grid2">
     <label>CPF <span class="opt">(obrigatório só no crediário da loja, se ela exigir)</span>
       <input bind:value={form.cpf} onblur={() => (form.cpf = fmtCpf(form.cpf))} inputmode="numeric" maxlength="14" placeholder="000.000.000-00" />
@@ -240,5 +240,8 @@
   }
   .hint.warn {
     color: #b45309;
+  }
+  .upper {
+    text-transform: uppercase;
   }
 </style>
