@@ -143,6 +143,7 @@
     print = null
     cancelled = null
     changed = false
+    edited = false
     menuOpen = false
     if (!s) {
       detail = null
@@ -233,6 +234,43 @@
     return ''
   })
 
+  // Trocar vendedor e data da venda (gerente ou dono).
+  let editing = $state(false)
+  let editSeller = $state('')
+  let editDate = $state('')
+  let editBusy = $state(false)
+  let editError = $state('')
+  let edited = $state(false)
+  const editSellers = $derived(
+    [...(session.info?.sellers ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
+  )
+
+  function openEdit() {
+    if (!detail) return
+    menuOpen = false
+    editSeller = detail.seller?.id ?? ''
+    editDate = (detail.created_at ?? todayIso()).slice(0, 10)
+    editError = ''
+    editing = true
+  }
+
+  async function confirmEdit(e: Event) {
+    e.preventDefault()
+    if (!detail || editBusy || !editDate || editDate > todayIso()) return
+    editBusy = true
+    editError = ''
+    try {
+      detail = await session.api.changeSaleDetails(detail.id, { seller_id: editSeller || undefined, date: editDate })
+      editing = false
+      edited = true
+      load()
+    } catch (err) {
+      editError = (err as Error).message
+    } finally {
+      editBusy = false
+    }
+  }
+
   function openChange() {
     if (!detail) return
     menuOpen = false
@@ -320,7 +358,7 @@
   const canReceive = $derived(
     !!detail && !!onreceive && !!detail.customer && detail.status !== 'cancelled' && (detail.remaining_amount ?? 0) > 0,
   )
-  const hasMenu = $derived(!!detail && (canReceive || detail.can_cancel || !!detail.can_change_payment))
+  const hasMenu = $derived(!!detail && (canReceive || detail.can_cancel || !!detail.can_change_payment || !!detail.can_change_details))
 
   function receive() {
     menuOpen = false
@@ -527,6 +565,9 @@
                   {#if d.can_change_payment}
                     <button role="menuitem" onclick={openChange}><Icon name="cash" size={16} /> Alterar pagamento</button>
                   {/if}
+                  {#if d.can_change_details}
+                    <button role="menuitem" onclick={openEdit}><Icon name="user" size={16} /> Alterar vendedor/data</button>
+                  {/if}
                   {#if d.can_cancel}
                     <button role="menuitem" class="danger" onclick={openCancel}><Icon name="x" size={16} /> Cancelar venda</button>
                   {/if}
@@ -613,6 +654,7 @@
         {#if print}<div class="alert" class:ok={print.ok}>{print.ok ? (print.message ?? 'Comprovante impresso.') : `Não imprimiu: ${print.message}`}</div>{/if}
         {#if cancelled}<div class="alert warn">{cancelled}</div>{/if}
         {#if changed}<div class="alert ok">Pagamento alterado. O que já foi recebido ficou como estava.</div>{/if}
+        {#if edited}<div class="alert ok">Venda alterada.</div>{/if}
       </div>
 
       <div class="actions">
@@ -655,6 +697,32 @@
       <button onclick={() => (canceling = false)}>Voltar</button>
       <button class="primary dangerfill" type="submit" form="cancel-sale" disabled={cancelBusy || reason.trim().length < 3}>
         {cancelBusy ? 'Cancelando…' : 'Cancelar venda'}
+      </button>
+    {/snippet}
+  </Modal>
+{/if}
+
+{#if editing && detail}
+  <Modal title={`Alterar vendedor e data · venda #${detail.code}`} onclose={() => (editing = false)} width="440px">
+    <form id="edit-sale" class="cform" onsubmit={confirmEdit}>
+      <p class="muted">Comissão e relatórios passam a contar no vendedor e no dia novos. Parcelas, recebimentos e caixa não mudam.</p>
+      <label>Vendedor
+        <select bind:value={editSeller}>
+          {#if detail.seller && !editSellers.some((s) => s.id === detail?.seller?.id)}
+            <option value={detail.seller.id}>{detail.seller.name}</option>
+          {/if}
+          {#each editSellers as s (s.id)}
+            <option value={s.id}>{s.name}</option>
+          {/each}
+        </select>
+      </label>
+      <label>Data da venda <input type="date" max={todayIso()} bind:value={editDate} required /></label>
+      {#if editError}<div class="alert">{editError}</div>{/if}
+    </form>
+    {#snippet footer()}
+      <button onclick={() => (editing = false)}>Voltar</button>
+      <button class="primary" type="submit" form="edit-sale" disabled={editBusy || !editDate || editDate > todayIso()}>
+        {editBusy ? 'Salvando…' : 'Salvar alteração'}
       </button>
     {/snippet}
   </Modal>
