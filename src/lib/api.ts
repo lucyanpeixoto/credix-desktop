@@ -328,6 +328,7 @@ export interface Sale {
   subtotal: number
   discount: number
   total: number
+  created_at?: string
   created_at_formatted: string
   /** Venda de outro dia: a data e o caixa em que entrou (null: não houve caixa naquele dia). */
   backdate?: { date: string; cash_session: { id: string; closed: boolean } | null } | null
@@ -356,6 +357,7 @@ export interface SaleDetail extends Sale {
   /** Gerente ou dono pode trocar a forma ou refazer as parcelas; o saldo que seria redistribuído. */
   can_change_payment?: boolean
   change_balance?: number
+  can_change_details?: boolean
   public_url: string | null
   whatsapp_message: string | null
   customer_phone: string | null
@@ -728,6 +730,9 @@ export class Api {
   /** Troca a forma de pagamento ou refaz as parcelas do saldo em aberto. */
   changeSalePayment(id: string, body: Record<string, unknown>, key?: string) {
     return this.request<SaleDetail>('POST', `sales/${id}/payment`, { body, key })
+  }
+  changeSaleDetails(id: string, body: { seller_id?: string; date?: string }) {
+    return this.request<SaleDetail>('POST', `sales/${id}/details`, { body })
   }
   cancelSale(id: string, reason: string, key?: string) {
     return this.request<SaleDetail>('POST', `sales/${id}/cancel`, { body: { reason }, key })
